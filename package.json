@@ -1,0 +1,176 @@
+{
+  "name": "ai-assisted-playwright-test-debugger",
+  "displayName": "AI Assisted Playwright Test Debugger for VSCode and Github Copilot",
+  "description": "AI-assisted Playwright test failure debugging for VS Code and GitHub Copilot: root cause analysis, fix planning, one-click script fixes, or Jira bug reports — human-approved at every step.",
+  "version": "1.0.0",
+  "publisher": "naveen-goud",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Testing",
+    "AI"
+  ],
+  "keywords": [
+    "playwright",
+    "copilot cli",
+    "test failure",
+    "root cause",
+    "jira"
+  ],
+  "activationEvents": [
+    "workspaceContains:**/playwright.config.{ts,js,mjs,cts,cjs}",
+    "onView:aiTestDebugger.panel"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "aiTestDebugger",
+          "title": "AI Test Debugger",
+          "icon": "media/playwright-debugger.svg"
+        }
+      ]
+    },
+    "views": {
+      "aiTestDebugger": [
+        {
+          "type": "webview",
+          "id": "aiTestDebugger.panel",
+          "name": "AI Assisted Playwright Test Debugger"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "aiTestDebugger.diagnose",
+        "title": "1. Identify Root Cause of Test Failure",
+        "category": "AI Test Debugger",
+        "icon": "$(search)"
+      },
+      {
+        "command": "aiTestDebugger.plan",
+        "title": "2. Plan the Failure Fix",
+        "category": "AI Test Debugger",
+        "icon": "$(checklist)"
+      },
+      {
+        "command": "aiTestDebugger.fix",
+        "title": "3. Fix the Script Failure",
+        "category": "AI Test Debugger",
+        "icon": "$(wrench)"
+      },
+      {
+        "command": "aiTestDebugger.reportBug",
+        "title": "4. Raise a Jira Bug (Genuine App Bug)",
+        "category": "AI Test Debugger",
+        "icon": "$(bug)"
+      },
+      {
+        "command": "aiTestDebugger.open",
+        "title": "Open AI Test Debugger",
+        "category": "AI Test Debugger"
+      },
+      {
+        "command": "aiTestDebugger.rescan",
+        "title": "Rescan Test Results",
+        "category": "AI Test Debugger"
+      },
+      {
+        "command": "aiTestDebugger.configureJira",
+        "title": "Configure Jira Connection",
+        "category": "AI Test Debugger"
+      },
+      {
+        "command": "aiTestDebugger.checkSetup",
+        "title": "Check Setup (Copilot CLI & Report)",
+        "category": "AI Test Debugger"
+      }
+    ],
+    "menus": {
+      "testing/item/context": [
+        { "command": "aiTestDebugger.diagnose", "group": "aiTestDebugger@1" },
+        { "command": "aiTestDebugger.reportBug", "group": "aiTestDebugger@2" }
+      ]
+    },
+    "configuration": {
+      "title": "AI Assisted Playwright Test Debugger",
+      "properties": {
+        "aiTestDebugger.copilot.command": {
+          "type": "string",
+          "default": "copilot",
+          "description": "GitHub Copilot CLI executable. Install with: npm install -g @github/copilot"
+        },
+        "aiTestDebugger.copilot.model": {
+          "type": "string",
+          "default": "",
+          "description": "Optional model passed to the CLI via --model (empty = CLI default)"
+        },
+        "aiTestDebugger.copilot.timeoutSeconds": {
+          "type": "number",
+          "default": 180,
+          "description": "Seconds to wait for a Copilot CLI response before giving up"
+        },
+        "aiTestDebugger.copilot.extraArgs": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "description": "Extra arguments appended to every Copilot CLI invocation"
+        },
+        "aiTestDebugger.evidence.contextLines": {
+          "type": "number",
+          "default": 40,
+          "description": "Lines of test source around the failure included as evidence"
+        },
+        "aiTestDebugger.autoOpenOnFailure": {
+          "type": "boolean",
+          "default": false,
+          "description": "Open Test Doctor automatically when a failed run is detected"
+        },
+        "aiTestDebugger.jira.baseUrl": {
+          "type": "string",
+          "default": "",
+          "description": "Jira site URL, e.g. https://yourcompany.atlassian.net"
+        },
+        "aiTestDebugger.jira.email": {
+          "type": "string",
+          "default": "",
+          "description": "Atlassian account email (API token is stored in Secret Storage)"
+        },
+        "aiTestDebugger.jira.projectKey": {
+          "type": "string",
+          "default": "",
+          "description": "Project key for raised bugs, e.g. QA"
+        },
+        "aiTestDebugger.jira.issueType": {
+          "type": "string",
+          "default": "Bug",
+          "description": "Issue type for raised bugs"
+        },
+        "aiTestDebugger.jira.mapSeverityToPriority": {
+          "type": "boolean",
+          "default": true,
+          "description": "Map suggested severity to the Jira priority field (auto-retries without it if rejected)"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "vscode:prepublish": "npm run compile",
+    "pretest": "npm run compile",
+    "test": "node --test \"test/*.test.mjs\" && node smoke/webview-smoke.mjs && node smoke/activation-smoke.mjs",
+    "package": "vsce package --allow-missing-repository --skip-license",
+    "install:vsix": "node -e \"const p=require('./package.json');const f=`${p.name}-${p.version}.vsix`;require('child_process').execSync(`code --install-extension ${f} --force`,{stdio:'inherit'});\"",
+    "reinstall": "npm run compile && npm run package && npm run install:vsix"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^3.3.0",
+    "typescript": "^5.5.0"
+  }
+}

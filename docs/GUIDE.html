@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Playwright Test Doctor — Architecture &amp; Build Guide</title>
+<style>
+  :root{
+    --bg:#0b1020; --panel:#121935; --panel-2:#161f42; --edge:#2a3568;
+    --ink:#e7ecff; --ink-dim:#a8b2e0; --ink-faint:#7683b8;
+    --accent:#7c9dff; --accent-2:#5ee6c8; --accent-3:#ffb86b; --accent-4:#ff7ab8;
+    --code-bg:#0d1330; --radius:14px;
+    --tier1:#5ee6c8; --tier2:#ffb86b; --tier3:#ff7ab8;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:
+      radial-gradient(1200px 600px at 85% -10%, #1c2657 0%, transparent 60%),
+      radial-gradient(900px 500px at -10% 20%, #16204a 0%, transparent 55%),
+      var(--bg);
+    color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif;
+    line-height:1.6;
+  }
+  .shell{display:grid; grid-template-columns:270px 1fr; max-width:1280px; margin:0 auto; min-height:100vh}
+  nav.toc{
+    position:sticky; top:0; align-self:start; height:100vh; overflow-y:auto;
+    padding:28px 18px; border-right:1px solid var(--edge);
+  }
+  nav.toc .brand{font-weight:800; font-size:15px; letter-spacing:.02em; color:var(--ink); margin-bottom:2px}
+  nav.toc .brand small{display:block; color:var(--ink-faint); font-weight:500; font-size:11.5px; margin-top:4px}
+  nav.toc ol{list-style:none; padding:0; margin:20px 0 0}
+  nav.toc li{margin:0}
+  nav.toc a{
+    display:block; padding:8px 10px; border-radius:8px; color:var(--ink-dim);
+    text-decoration:none; font-size:13px; border-left:2px solid transparent;
+  }
+  nav.toc a:hover{background:var(--panel); color:var(--ink); border-left-color:var(--accent)}
+  main{padding:40px 48px 100px}
+  header.hero{margin-bottom:44px}
+  header.hero h1{
+    font-size:clamp(28px,4vw,40px); margin:0 0 10px; line-height:1.15;
+    background:linear-gradient(90deg,#fff,var(--accent) 60%,var(--accent-2));
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+  }
+  header.hero p{color:var(--ink-dim); font-size:16px; max-width:70ch; margin:0}
+  .badges{display:flex; gap:8px; flex-wrap:wrap; margin-top:16px}
+  .badge{font-size:11.5px; font-weight:600; padding:5px 10px; border-radius:999px; border:1px solid var(--edge); color:var(--ink-dim); background:var(--panel)}
+  section{margin:56px 0; scroll-margin-top:24px}
+  section > h2{
+    font-size:22px; margin:0 0 6px; display:flex; align-items:center; gap:10px;
+  }
+  section > h2 .num{
+    display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px;
+    border-radius:9px; background:var(--panel-2); border:1px solid var(--edge); color:var(--accent);
+    font-size:13px; font-weight:800;
+  }
+  section > .lede{color:var(--ink-dim); margin:0 0 22px; max-width:80ch}
+  h3{font-size:16px; color:var(--ink); margin:28px 0 10px}
+  p{color:var(--ink-dim)}
+  a{color:var(--accent)}
+  code{
+    background:var(--code-bg); color:var(--accent-2); padding:2px 6px; border-radius:5px;
+    font-family:"SF Mono",Consolas,Menlo,monospace; font-size:12.5px; border:1px solid var(--edge);
+  }
+  pre{
+    background:var(--code-bg); border:1px solid var(--edge); border-radius:var(--radius);
+    padding:16px 18px; overflow-x:auto; font-size:12.8px; line-height:1.55;
+  }
+  pre code{background:none; border:none; padding:0; color:var(--ink)}
+  .comment{color:var(--ink-faint)}
+  table{width:100%; border-collapse:collapse; margin:14px 0 6px; font-size:13.5px}
+  th{text-align:left; color:var(--ink-faint); font-weight:600; font-size:11.5px; text-transform:uppercase; letter-spacing:.04em; padding:9px 12px; border-bottom:1px solid var(--edge)}
+  td{padding:11px 12px; border-bottom:1px solid var(--edge); color:var(--ink-dim); vertical-align:top}
+  tr:last-child td{border-bottom:none}
+  td:first-child, td code{color:var(--ink)}
+  .card{background:var(--panel); border:1px solid var(--edge); border-radius:var(--radius); padding:20px 22px}
+  .grid{display:grid; gap:14px}
+  .grid.cols-3{grid-template-columns:repeat(3,1fr)}
+  @media (max-width:860px){ .grid.cols-3{grid-template-columns:1fr} .shell{grid-template-columns:1fr} nav.toc{display:none} main{padding:28px 20px} }
+
+  /* ---- diagram: architecture ---- */
+  .arch{display:grid; grid-template-columns:1fr; gap:16px}
+  .arch-row{display:grid; grid-template-columns:repeat(3,1fr); gap:14px}
+  .node{
+    border-radius:12px; padding:14px 16px; border:1px solid var(--edge); background:var(--panel-2);
+    font-size:12.5px; position:relative;
+  }
+  .node .t{font-weight:700; color:var(--ink); font-size:12.5px; margin-bottom:4px; display:flex; align-items:center; gap:6px}
+  .node .d{color:var(--ink-faint); font-size:11.5px; font-family:Consolas,monospace}
+  .node.host{border-color:var(--accent); box-shadow:0 0 0 1px rgba(124,157,255,.15) inset}
+  .node.pure{border-color:var(--accent-2)}
+  .node.external{border-style:dashed; border-color:var(--accent-3)}
+  .node .dot{width:8px; height:8px; border-radius:50%; display:inline-block}
+  .arrow-row{display:flex; align-items:center; justify-content:center; color:var(--ink-faint); font-size:11px; gap:6px}
+  .arrow-row .line{flex:1; height:1px; background:linear-gradient(90deg,transparent,var(--edge) 15%,var(--edge) 85%,transparent)}
+
+  /* ---- diagram: sequence timeline ---- */
+  .timeline{border-left:2px solid var(--edge); margin-left:12px; padding-left:26px; display:flex; flex-direction:column; gap:18px}
+  .tl-step{position:relative}
+  .tl-step::before{
+    content:attr(data-i); position:absolute; left:-38px; top:0; width:24px; height:24px; border-radius:50%;
+    background:var(--panel-2); border:1px solid var(--accent); color:var(--accent); font-size:11px; font-weight:800;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .tl-step .who{font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--accent-2); font-weight:700; margin-bottom:2px}
+  .tl-step .what{color:var(--ink); font-size:13.5px}
+  .tl-step .what code{font-size:11.5px}
+
+  /* ---- diagram: credential tiers ---- */
+  .tier{border-radius:var(--radius); padding:18px; border:1px solid var(--edge); background:var(--panel)}
+  .tier .tag{display:inline-block; font-size:10.5px; font-weight:800; letter-spacing:.05em; text-transform:uppercase; padding:3px 9px; border-radius:999px; margin-bottom:10px}
+  .tier.t1 .tag{background:rgba(94,230,200,.15); color:var(--tier1)}
+  .tier.t2 .tag{background:rgba(255,184,107,.15); color:var(--tier2)}
+  .tier.t3 .tag{background:rgba(255,122,184,.15); color:var(--tier3)}
+  .tier h4{margin:0 0 8px; font-size:14px; color:var(--ink)}
+  .tier ul{margin:0; padding-left:18px; color:var(--ink-dim); font-size:12.5px}
+  .tier li{margin-bottom:5px}
+
+  /* ---- folder tree ---- */
+  .tree{font-family:Consolas,Menlo,monospace; font-size:12.5px; background:var(--code-bg); border:1px solid var(--edge); border-radius:var(--radius); padding:18px 20px; overflow-x:auto}
+  .tree .path{color:var(--ink)}
+  .tree .purpose{color:var(--ink-faint)}
+  .tree .pure-tag{color:var(--accent-2)}
+  .tree .vscode-tag{color:var(--accent)}
+  .tree .star{color:var(--accent-3); font-weight:700}
+
+  .callout{border-left:3px solid var(--accent); background:var(--panel); border-radius:0 12px 12px 0; padding:14px 18px; font-size:13.5px; color:var(--ink-dim)}
+  .callout.warn{border-left-color:var(--accent-3)}
+  .callout b{color:var(--ink)}
+
+  .steps{counter-reset:step; display:flex; flex-direction:column; gap:14px}
+  .steps .step{display:grid; grid-template-columns:36px 1fr; gap:14px; align-items:start}
+  .steps .step::before{counter-increment:step; content:counter(step); width:36px; height:36px; border-radius:10px; background:var(--panel-2); border:1px solid var(--edge); color:var(--accent); display:flex; align-items:center; justify-content:center; font-weight:800; font-size:14px}
+  .steps .step .body b{color:var(--ink)}
+
+  footer{border-top:1px solid var(--edge); padding-top:24px; margin-top:60px; color:var(--ink-faint); font-size:12.5px}
+</style>
+</head>
+<body>
+<div class="shell">
+
+<nav class="toc">
+  <div class="brand">🩺 Playwright Test Doctor
+    <small>Architecture &amp; Build Guide</small>
+  </div>
+  <ol>
+    <li><a href="#s1">1. What this is</a></li>
+    <li><a href="#s2">2. Tech stack &amp; why</a></li>
+    <li><a href="#s3">3. How it connects</a></li>
+    <li><a href="#s4">4. Folder tour</a></li>
+    <li><a href="#s5">5. Config &amp; credentials</a></li>
+    <li><a href="#s6">6. The manifest</a></li>
+    <li><a href="#s7">7. Editing AI templates</a></li>
+    <li><a href="#s8">8. Build it from zero</a></li>
+    <li><a href="#s9">9. Testing strategy</a></li>
+    <li><a href="#s10">10. Publish to Marketplace</a></li>
+    <li><a href="#s11">11. Cheat sheet</a></li>
+  </ol>
+</nav>
+
+<main>
+  <header class="hero">
+    <h1>Playwright Test Doctor</h1>
+    <p>A guide for a TypeScript engineer with no VS Code extension experience — written so you can present this project with confidence, and safely change it yourself afterwards.</p>
+    <div class="badges">
+      <span class="badge">TypeScript, strict</span>
+      <span class="badge">VS Code Extension API</span>
+      <span class="badge">GitHub Copilot CLI</span>
+      <span class="badge">Jira REST v2</span>
+      <span class="badge">node:test — 95 checks</span>
+    </div>
+  </header>
+
+  <section id="s1">
+    <h2><span class="num">1</span>What this actually is</h2>
+    <p class="lede">A VS Code sidebar extension. When a Playwright test fails, it reads the failure, hands the evidence to the <b style="color:var(--ink)">GitHub Copilot CLI</b> as four separate, human-approved questions, and shows the answers in a guided panel. Nothing happens automatically — every AI answer is a suggestion until you click a button.</p>
+    <div class="card">
+      <table>
+        <tr><th>Stage</th><th>Button</th><th>What happens</th><th>Your control</th></tr>
+        <tr><td>1</td><td>🔍 Identify Root Cause</td><td>Evidence gathered automatically; Copilot returns a plain-English verdict.</td><td>Read-only suggestion.</td></tr>
+        <tr><td>2</td><td>📋 Plan the Fix</td><td>2–3 ranked approaches with trade-offs.</td><td>You pick one.</td></tr>
+        <tr><td>3</td><td>⚡ Fix the Script</td><td>Precise text edits, validated against your real files, previewed as a diff.</td><td>Files untouched until you click <b>Apply &amp; Re-run</b>.</td></tr>
+        <tr><td>4</td><td>🐞 Raise a Jira Bug</td><td>Full bug report drafted into an editable form.</td><td>Edit every field; confirm the target project before anything sends.</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <section id="s2">
+    <h2><span class="num">2</span>Tech stack, and why each piece was chosen</h2>
+    <table>
+      <tr><th>Layer</th><th>Technology</th><th>Why this, not something else</th></tr>
+      <tr><td>Language</td><td>TypeScript, strict</td><td>Enough moving parts (message passing, subprocess I/O, file edits) that compile-time checking pays for itself immediately.</td></tr>
+      <tr><td>Host platform</td><td>VS Code Extension API</td><td>The only way to get a sidebar panel, commands, settings, and secret storage inside VS Code.</td></tr>
+      <tr><td>UI surface</td><td><code>WebviewViewProvider</code> (sidebar view)</td><td>Lives permanently in the Activity Bar — "always one click away", not a modal you re-open each time.</td></tr>
+      <tr><td>UI implementation</td><td>Vanilla DOM JS, no framework</td><td>~4 screens of state; a hand-written renderer is small enough to fully audit for XSS safety.</td></tr>
+      <tr><td>AI engine</td><td>GitHub Copilot CLI (<code>copilot -p</code>)</td><td>Explicit requirement — keeps the AI a swappable external process, not a baked-in SDK.</td></tr>
+      <tr><td>Process control</td><td><code>child_process.spawn</code></td><td>Runs the Copilot CLI and <code>npx playwright test</code> as subprocesses, captures output/exit codes.</td></tr>
+      <tr><td>Failure evidence</td><td>Playwright's JSON reporter</td><td>The one machine-readable Playwright output; carries attachment paths (screenshots, page snapshots).</td></tr>
+      <tr><td>Code edits</td><td>Search/replace text blocks, not diffs</td><td>A unified-diff prototype mis-applied edits when hunks had leading context (line-offset drift). Content matching either finds your text or refuses — it can't silently corrupt a file.</td></tr>
+      <tr><td>Bug tracking</td><td>Jira REST API v2</td><td>Explicit requirement.</td></tr>
+      <tr><td>Secrets</td><td>VS Code Secret Storage</td><td>OS-keychain-backed; never in a settings file or git.</td></tr>
+      <tr><td>Tests</td><td>Node's built-in <code>node:test</code></td><td>Zero extra dependency; core logic is deliberately <code>vscode</code>-free so it runs in plain Node.</td></tr>
+      <tr><td>Packaging</td><td><code>@vscode/vsce</code></td><td>The official VS Code packaging/publishing CLI.</td></tr>
+    </table>
+  </section>
+
+  <section id="s3">
+    <h2><span class="num">3</span>The big picture — how the pieces connect</h2>
+    <p class="lede">The Extension Host never talks to the AI or Jira through a library — it shells out to a CLI and calls a REST endpoint, the same way you would from a terminal. The webview is a sandboxed mini web page that can <i>only</i> reach the extension via <code>postMessage</code>.</p>
+
+    <div class="arch">
+      <div class="arch-row">
+        <div class="node host"><div class="t"><span class="dot" style="background:var(--accent)"></span>extension.ts</div><div class="d">activation, commands, file watcher</div></div>
+        <div class="node host"><div class="t"><span class="dot" style="background:var(--accent)"></span>DoctorViewProvider</div><div class="d">the orchestrator</div></div>
+        <div class="node host"><div class="t"><span class="dot" style="background:var(--accent)"></span>CaseBook</div><div class="d">one case per failing test</div></div>
+      </div>
+      <div class="arrow-row"><div class="line"></div>postMessage ⇄ onDidReceiveMessage<div class="line"></div></div>
+      <div class="arch-row" style="grid-template-columns:1fr">
+        <div class="node" style="border-color:var(--accent-4)"><div class="t"><span class="dot" style="background:var(--accent-4)"></span>media/main.js + style.css</div><div class="d">sandboxed sidebar webview — the UI template (§7b)</div></div>
+      </div>
+      <div class="arrow-row"><div class="line"></div>calls pure functions<div class="line"></div></div>
+      <div class="arch-row">
+        <div class="node pure"><div class="t"><span class="dot" style="background:var(--accent-2)"></span>reportReader.ts</div><div class="d">parses results.json</div></div>
+        <div class="node pure"><div class="t"><span class="dot" style="background:var(--accent-2)"></span>evidenceBuilder.ts</div><div class="d">gathers context</div></div>
+        <div class="node pure"><div class="t"><span class="dot" style="background:var(--accent-2)"></span>prompts.ts ★</div><div class="d">AI templates — §7a</div></div>
+        <div class="node pure"><div class="t"><span class="dot" style="background:var(--accent-2)"></span>parse.ts</div><div class="d">validates AI replies</div></div>
+        <div class="node pure"><div class="t"><span class="dot" style="background:var(--accent-2)"></span>searchReplace.ts</div><div class="d">safe file edits</div></div>
+        <div class="node pure"><div class="t"><span class="dot" style="background:var(--accent-2)"></span>payload.ts</div><div class="d">Jira issue builder</div></div>
+      </div>
+      <div class="arrow-row"><div class="line"></div>reads / spawns / calls over HTTPS<div class="line"></div></div>
+      <div class="arch-row">
+        <div class="node external"><div class="t">📄 test-results/results.json</div><div class="d">written by your Playwright run</div></div>
+        <div class="node external"><div class="t">⚙ copilot CLI</div><div class="d">external, GitHub-authenticated process</div></div>
+        <div class="node external"><div class="t">☁ Jira Cloud REST API</div><div class="d">HTTPS, Basic Auth</div></div>
+      </div>
+    </div>
+
+    <h3>One request end to end — "Identify Root Cause"</h3>
+    <p>The other three stages follow this exact shape; only the prompt template and reply parser differ. <i>Fix</i> adds one extra safety step: the parsed reply is validated against your real file before the Apply button becomes clickable.</p>
+    <div class="timeline">
+      <div class="tl-step" data-i="1"><div class="who">You</div><div class="what">click <b>Identify Root Cause</b> in the webview</div></div>
+      <div class="tl-step" data-i="2"><div class="who">DoctorViewProvider</div><div class="what">calls <code>evidenceBuilder.buildEvidence(failure)</code> → source snippet, page snapshot, related files</div></div>
+      <div class="tl-step" data-i="3"><div class="who">prompts.ts</div><div class="what"><code>diagnosePrompt(caseFile)</code> builds the prompt text</div></div>
+      <div class="tl-step" data-i="4"><div class="who">copilotCli.ts</div><div class="what">writes the prompt to a temp file, spawns <code>copilot -p "read file X…" --add-dir &lt;tmp&gt;</code></div></div>
+      <div class="tl-step" data-i="5"><div class="who">copilot CLI</div><div class="what">returns stdout — a JSON verdict, possibly wrapped in prose</div></div>
+      <div class="tl-step" data-i="6"><div class="who">parse.ts</div><div class="what">validates the reply into a typed <code>Diagnosis</code>, or throws</div></div>
+      <div class="tl-step" data-i="7"><div class="who">DoctorViewProvider</div><div class="what"><code>postState()</code> sends the full case JSON back to the webview</div></div>
+      <div class="tl-step" data-i="8"><div class="who">main.js</div><div class="what">renders the verdict banner</div></div>
+    </div>
+  </section>
+
+  <section id="s4">
+    <h2><span class="num">4</span>Folder-by-folder tour</h2>
+    <p class="lede"><span class="pure-tag" style="font-family:Consolas,monospace">pure</span> = zero <code>vscode</code> import, runnable and testable in plain Node. <span class="vscode-tag" style="font-family:Consolas,monospace">vscode</span> = touches the VS Code API directly. This split is the single most important structural decision in the codebase.</p>
+    <div class="tree">
+<pre style="background:none;border:none;padding:0;margin:0"><span class="path">playwright-test-doctor/
+├── package.json</span>              <span class="purpose">the manifest — commands, settings, views (§6)</span>
+├── tsconfig.json          <span class="purpose">strict TS config, src/ → dist/</span>
+├── <span class="path">src/</span>
+│   ├── extension.ts       <span class="purpose">activation: commands, status bar, watcher</span> <span class="vscode-tag">[vscode]</span>
+│   ├── types.ts           <span class="purpose">domain model — Failure, Diagnosis, Patch, BugDraft…</span>
+│   ├── scanner.ts         <span class="purpose">real-fs adapter around reportReader</span> <span class="vscode-tag">[vscode]</span>
+│   ├── state/caseBook.ts  <span class="purpose">one CaseFile per failing test</span>
+│   ├── evidence/
+│   │   ├── reportReader.ts    <span class="purpose">parses the Playwright JSON report</span> <span class="pure-tag">[pure]</span>
+│   │   └── evidenceBuilder.ts <span class="purpose">gathers source / snapshot / related-file context</span> <span class="pure-tag">[pure]</span>
+│   ├── ai/
+│   │   ├── prompts.ts     <span class="star">★ the AI output templates — §7a</span> <span class="pure-tag">[pure]</span>
+│   │   ├── copilotCli.ts  <span class="purpose">spawns the CLI, temp-file prompt delivery</span> <span class="pure-tag">[pure]</span>
+│   │   └── parse.ts       <span class="purpose">validates / normalises the CLI's reply</span> <span class="pure-tag">[pure]</span>
+│   ├── patch/searchReplace.ts <span class="purpose">the safe-edit engine</span> <span class="pure-tag">[pure]</span>
+│   ├── run/playwrightRunner.ts <span class="purpose">re-runs a single test via npx</span> <span class="pure-tag">[pure]</span>
+│   ├── jira/
+│   │   ├── payload.ts     <span class="purpose">builds the Jira issue JSON + description</span> <span class="pure-tag">[pure]</span>
+│   │   └── client.ts      <span class="purpose">REST calls: verify / create / attach</span> <span class="pure-tag">[pure]</span>
+│   └── ui/
+│       ├── doctorViewProvider.ts <span class="purpose">wires everything above to the webview</span> <span class="vscode-tag">[vscode]</span>
+│       └── jiraSetup.ts   <span class="purpose">guided Jira config, token → Secret Storage</span> <span class="vscode-tag">[vscode]</span>
+├── <span class="path">media/</span>
+│   ├── main.js            <span class="star">★ webview renderer — the UI template — §7b</span>
+│   └── style.css          <span class="purpose">theme-aware, uses VS Code's own CSS variables</span>
+├── <span class="path">test/</span>                 <span class="purpose">node:test suites, one per pure module + a fake Copilot CLI</span>
+├── <span class="path">smoke/</span>                <span class="purpose">webview smoke test + full activation smoke test</span>
+└── <span class="path">docs/</span>                 <span class="purpose">this guide</span></pre>
+    </div>
+  </section>
+
+  <section id="s5">
+    <h2><span class="num">5</span>Where configuration and credentials actually live</h2>
+    <p class="lede">Three tiers, deliberately not one config file — they carry different sensitivity.</p>
+    <div class="grid cols-3">
+      <div class="tier t1">
+        <span class="tag">Tier 1 — settings.json</span>
+        <h4>Not secret</h4>
+        <ul>
+          <li><code>testDoctor.copilot.command / model / timeoutSeconds / extraArgs</code></li>
+          <li><code>testDoctor.evidence.contextLines</code></li>
+          <li><code>testDoctor.autoOpenOnFailure</code></li>
+          <li><code>testDoctor.jira.baseUrl / email / projectKey / issueType / mapSeverityToPriority</code></li>
+        </ul>
+      </div>
+      <div class="tier t2">
+        <span class="tag">Tier 2 — Secret Storage</span>
+        <h4>OS keychain-backed</h4>
+        <ul>
+          <li><code>testDoctor.jira.apiToken</code></li>
+          <li>written by <code>ui/jiraSetup.ts</code></li>
+          <li>read by <code>jira/client.ts</code></li>
+          <li>no plain file exists for this — by design</li>
+        </ul>
+      </div>
+      <div class="tier t3">
+        <span class="tag">Tier 3 — outside the extension</span>
+        <h4>Copilot CLI's own login</h4>
+        <ul>
+          <li>created once by running <code>copilot</code> in any terminal</li>
+          <li>the extension never sees your GitHub credentials</li>
+          <li>it only spawns an already-authenticated binary</li>
+        </ul>
+      </div>
+    </div>
+
+    <h3>Precisely</h3>
+    <table>
+      <tr><th>What</th><th>Where</th><th>How to view/change</th></tr>
+      <tr><td>All <code>testDoctor.*</code> settings except the Jira token</td><td>Written with <code>ConfigurationTarget.Global</code> → your <b>user</b> settings. Windows: <code>%APPDATA%\Code\User\settings.json</code></td><td>Command Palette → <b>Preferences: Open User Settings (JSON)</b></td></tr>
+      <tr><td>Jira API token</td><td>VS Code Secret Storage, key <code>testDoctor.jira.apiToken</code> — Windows Credential Manager / macOS Keychain / libsecret</td><td>Command Palette → <b>Test Doctor: Configure Jira Connection</b></td></tr>
+      <tr><td>Copilot CLI auth</td><td>Managed entirely by the CLI itself</td><td>Run <code>copilot</code> in a terminal</td></tr>
+    </table>
+    <div class="callout"><b>Rule of thumb:</b> if it's a password/token it goes in Secret Storage, never in <code>package.json</code> defaults or <code>settings.json</code>. Grep the source for <code>apiToken</code> — it's only ever touched in <code>jiraSetup.ts</code> and <code>client.ts</code>.</div>
+  </section>
+
+  <section id="s6">
+    <h2><span class="num">6</span>The extension manifest — <code>package.json</code>'s <code>contributes</code> block</h2>
+    <p class="lede">This is what VS Code reads to know the extension exists at all, before any of your code runs.</p>
+    <table>
+      <tr><th>Block</th><th>What it declares</th></tr>
+      <tr><td><code>activationEvents</code></td><td>When to load the extension — here: a workspace with a <code>playwright.config.*</code>, or the sidebar being opened.</td></tr>
+      <tr><td><code>viewsContainers.activitybar</code></td><td>The 🩺 icon and container in the Activity Bar.</td></tr>
+      <tr><td><code>views.testDoctor</code></td><td>The single webview (<code>testDoctor.panel</code>) that <code>DoctorViewProvider</code> renders into.</td></tr>
+      <tr><td><code>commands</code></td><td>The 8 command-palette entries, each wired to a handler in <code>extension.ts</code>.</td></tr>
+      <tr><td><code>configuration.properties</code></td><td>Every <code>testDoctor.*</code> setting — generates the Settings UI entries.</td></tr>
+    </table>
+    <div class="callout warn">If you add a 5th stage or a new setting, this is where it starts. VS Code won't show a command or setting that isn't declared here, no matter what the TypeScript does.</div>
+  </section>
+
+  <section id="s7">
+    <h2><span class="num">7</span>Editing the AI's questions and answers — without touching logic code</h2>
+
+    <h3>7a. What's asked — <code>src/ai/prompts.ts</code></h3>
+    <p>Four exported functions, one per stage: <code>diagnosePrompt()</code>, <code>planPrompt()</code>, <code>fixPrompt()</code>, <code>bugReportPrompt()</code>. Each builds a plain string. <b style="color:var(--ink)">Wording is completely free to edit</b> with zero risk — tone, examples, evidence formatting — as long as you don't change the shape of the reply you ask for.</p>
+    <pre><code><span class="comment">// safe edit — just rewording, same field name</span>
+<span class="comment">// before</span>
+plainEnglish: "2-3 sentences a non-technical person understands, no jargon"
+<span class="comment">// after</span>
+plainEnglish: "one paragraph, written for a product manager, avoid all technical terms"</code></pre>
+
+    <p>If you change the <i>shape</i> — add a field, rename <code>headline</code> — four files move together, because they all agree on one contract:</p>
+    <div class="arch-row" style="grid-template-columns:repeat(4,1fr)">
+      <div class="node pure"><div class="t">prompts.ts</div><div class="d">asks for the shape</div></div>
+      <div class="node pure"><div class="t">types.ts</div><div class="d">TS interface for it</div></div>
+      <div class="node pure"><div class="t">parse.ts</div><div class="d">validates the reply</div></div>
+      <div class="node" style="border-color:var(--accent-4)"><div class="t">main.js</div><div class="d">renders the fields</div></div>
+    </div>
+    <p style="margin-top:10px">Plus <code>test/fake-copilot.mjs</code>, the test double, must return the same shape.</p>
+
+    <h3>7b. How answers are displayed — <code>media/main.js</code> + <code>media/style.css</code></h3>
+    <p>The rendering template: verdict banner, plan cards, diff preview, editable bug form. Restyle or re-lay-out freely — it doesn't affect what the AI is asked, only how the answer looks.</p>
+    <div class="callout warn"><b>One rule that must never be relaxed:</b> AI-provided text is inserted with <code>textContent</code>, never <code>innerHTML</code> — that's what stops an unusual AI reply from injecting HTML/script into your own sidebar.</div>
+  </section>
+
+  <section id="s8">
+    <h2><span class="num">8</span>How to build something like this yourself, from zero</h2>
+    <p class="lede">A realistic path for a TypeScript developer with no VS Code Extension API experience, in the order this project was actually built. No AI writing the code for you.</p>
+    <div class="steps">
+      <div class="step"><div class="body"><b>Scaffold.</b> <code>yo code</code> (the official Yeoman generator) produces a minimal "Hello World" extension — one command, <code>activate()</code>/<code>deactivate()</code>. Run with <b>F5</b> to launch an Extension Development Host. → becomes <code>extension.ts</code>, <code>package.json</code></div></div>
+      <div class="step"><div class="body"><b>Contribution points.</b> Learn <code>activationEvents</code>, <code>contributes.commands</code>, <code>contributes.configuration</code> — VS Code is declarative first, code second. → the <code>contributes</code> block (§6)</div></div>
+      <div class="step"><div class="body"><b>Domain model first.</b> Before any UI, write the plain TypeScript types for what you're reasoning about — the contract everything else builds against. → <code>types.ts</code></div></div>
+      <div class="step"><div class="body"><b>Pure logic, test-driven.</b> Parsing a report, building a payload — with <b>no <code>vscode</code> import</b>, and a <code>node:test</code> file for each, before any UI. → <code>reportReader.ts</code>, <code>payload.ts</code>, their tests</div></div>
+      <div class="step"><div class="body"><b>Webview basics.</b> A <code>WebviewViewProvider</code> gives an HTML string plus two-way <code>postMessage</code>. Learn the CSP nonce pattern — webviews block inline scripts by default. → <code>doctorViewProvider.ts</code>, <code>main.js</code></div></div>
+      <div class="step"><div class="body"><b>Spawn an external process.</b> <code>child_process.spawn</code>, stdout/stderr, exit codes, timeouts. On Windows, CLI tools are often <code>.cmd</code> shims, forcing <code>shell: true</code> — and then Node does <b>no argument quoting for you</b>. Budget real time for this gotcha. → <code>copilotCli.ts</code>, <code>playwrightRunner.ts</code></div></div>
+      <div class="step"><div class="body"><b>Design a strict output contract.</b> Decide exactly what shape you want back, write a parser that validates and rejects anything else, never act on unvalidated output. → <code>prompts.ts</code> + <code>parse.ts</code></div></div>
+      <div class="step"><div class="body"><b>The riskiest feature: editing the user's files.</b> Match by exact file content; refuse on zero or multiple matches — never guess from line numbers. → <code>searchReplace.ts</code></div></div>
+      <div class="step"><div class="body"><b>Secrets.</b> <code>context.secrets</code> for anything sensitive, <code>vscode.workspace.getConfiguration()</code> for everything else. → <code>jiraSetup.ts</code></div></div>
+      <div class="step"><div class="body"><b>Testing pyramid with no visible test runner UI.</b> Unit tests on pure modules; a mini-DOM test running your real webview JS in <code>vm.runInContext</code>; a full activation smoke test stubbing <code>vscode</code> via <code>Module._load</code> against a fake CLI and a mock Jira server. → <code>test/</code>, <code>smoke/</code></div></div>
+      <div class="step"><div class="body"><b>Package.</b> <code>@vscode/vsce</code> turns <code>dist/</code> + <code>media/</code> + the manifest into one <code>.vsix</code>. → <code>playwright-test-doctor-1.0.0.vsix</code></div></div>
+    </div>
+    <p style="margin-top:18px">The official reference for steps 1, 2 and 5 is VS Code's own extension API documentation at <code>code.visualstudio.com/api</code> — the primary source this project's structure follows.</p>
+  </section>
+
+  <section id="s9">
+    <h2><span class="num">9</span>Testing strategy — what each layer catches</h2>
+    <table>
+      <tr><th>Layer</th><th>Runs how</th><th>Catches</th></tr>
+      <tr><td>Unit tests<br><span style="color:var(--ink-faint)">44 checks</span></td><td><code>node --test</code>, plain Node, no VS Code</td><td>Parsing bugs, patch-matching bugs, Jira payload shape, the CLI adapter — driven against <code>test/fake-copilot.mjs</code>.</td></tr>
+      <tr><td>Webview smoke<br><span style="color:var(--ink-faint)">22 checks</span></td><td>Mini-DOM + <code>vm.runInContext</code>, no browser</td><td>Rendering bugs; "your manual edits to the Jira draft survive a refresh."</td></tr>
+      <tr><td>Activation smoke<br><span style="color:var(--ink-faint)">29 checks</span></td><td>Real fixture workspace, <code>vscode</code> stubbed, real fake-CLI process, mock Jira HTTP server</td><td>The full 4-stage flow end-to-end, including proving an inapplicable AI edit is <b>refused</b>, not silently applied.</td></tr>
+    </table>
+    <p>Run all three with <code>npm test</code>.</p>
+  </section>
+
+  <section id="s10">
+    <h2><span class="num">10</span>Publishing to the VS Code Marketplace</h2>
+    <p class="lede">Packaging (already done) and publishing are different steps. Packaging makes a <code>.vsix</code> you can install/share directly; publishing puts it in the public Marketplace.</p>
+    <div class="steps">
+      <div class="step"><div class="body"><b>Create a publisher.</b> At <code>marketplace.visualstudio.com/manage</code>, sign in, create a publisher matching <code>package.json</code>'s <code>"publisher": "naveen-goud"</code>.</div></div>
+      <div class="step"><div class="body"><b>Get a Personal Access Token.</b> From <code>dev.azure.com</code>, create a PAT scoped to <b>Marketplace → Manage</b>.</div></div>
+      <div class="step"><div class="body"><b>Log in from the CLI:</b> <code>npx vsce login naveen-goud</code>, paste the PAT.</div></div>
+      <div class="step"><div class="body"><b>Fill the gaps <code>--allow-missing-repository</code> let you skip:</b>
+        <ul style="margin:8px 0 0; color:var(--ink-dim)">
+          <li><code>"repository"</code> in <code>package.json</code> — currently absent.</li>
+          <li><code>"icon"</code> — a 128×128 <b>PNG</b> for the Marketplace listing (the current SVG is Activity-Bar-only).</li>
+          <li>A <code>LICENSE</code> file matching <code>"license": "MIT"</code>.</li>
+          <li>A <code>CHANGELOG.md</code>.</li>
+        </ul>
+      </div></div>
+      <div class="step"><div class="body"><b>Publish:</b> <code>npx vsce publish</code>, or bump the version automatically with <code>npx vsce publish patch/minor/major</code>.</div></div>
+      <div class="step"><div class="body"><b>Every future release:</b> bump version → <code>npm test</code> → <code>npx vsce publish</code>.</div></div>
+    </div>
+    <div class="callout">Until steps 1–4 are done, you already have everything needed to <b>use and share</b> the extension via the <code>.vsix</code> — publishing only matters once you want it discoverable by strangers.</div>
+  </section>
+
+  <section id="s11">
+    <h2><span class="num">11</span>Cheat sheet, for presenting this confidently</h2>
+    <h3>Commands</h3>
+    <p><code>Identify Root Cause</code> · <code>Plan the Failure Fix</code> · <code>Fix the Script Failure</code> · <code>Raise a Jira Bug</code> · <code>Open Test Doctor</code> · <code>Rescan Test Results</code> · <code>Configure Jira Connection</code> · <code>Check Setup</code></p>
+    <h3>npm scripts</h3>
+    <table>
+      <tr><th>Script</th><th>Does</th></tr>
+      <tr><td><code>npm run compile</code></td><td><code>tsc</code> → <code>dist/</code></td></tr>
+      <tr><td><code>npm test</code></td><td>compiles, then runs all three test layers (§9)</td></tr>
+      <tr><td><code>npx vsce package</code></td><td>builds the <code>.vsix</code></td></tr>
+      <tr><td><code>npx vsce publish</code></td><td>publishes to the Marketplace</td></tr>
+    </table>
+    <h3>One sentence per stage</h3>
+    <table>
+      <tr><td>Diagnose</td><td>Evidence in, plain-English verdict out — nothing changes yet.</td></tr>
+      <tr><td>Plan</td><td>The verdict becomes 2–3 ranked options; you pick.</td></tr>
+      <tr><td>Fix</td><td>Exact text edits, validated against your real files before you can apply them; the single test re-runs automatically after.</td></tr>
+      <tr><td>Raise Bug</td><td>A fully editable Jira draft — nothing sends until you approve the form and confirm the target project.</td></tr>
+    </table>
+  </section>
+
+  <footer>Playwright Test Doctor v1.0.0 · docs/GUIDE.html · companion to docs/GUIDE.md</footer>
+</main>
+</div>
+</body>
+</html>
