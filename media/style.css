@@ -73,6 +73,15 @@ select.case-picker {
 .filelink { color: var(--vscode-textLink-foreground); cursor: pointer; font-size: 11px; }
 .filelink:hover { text-decoration: underline; }
 
+/* ── Labeled key/value rows ── */
+.kv { display: flex; flex-direction: row; align-items: baseline; gap: 6px; }
+.kv-label {
+  font-size: 11px; font-weight: 700;
+  letter-spacing: 0.02em; white-space: nowrap;
+  color: #e69138;
+}
+.kv-label::after { content: ':'; }
+
 /* ── Verdict ── */
 .verdict { border-left: 3px solid var(--vscode-focusBorder); }
 .verdict.TEST_SCRIPT { border-left-color: var(--vscode-editorWarning-foreground, #cca700); }
@@ -110,25 +119,34 @@ select.case-picker {
 .edit-block .add { color: var(--vscode-testing-iconPassed, #73c991); }
 
 /* ── Buttons ── */
-.btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.btns { display: flex; flex-wrap: wrap; gap: 8px; }
 button.act {
-  border: none; border-radius: 3px;
-  padding: 5px 12px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 4px;
+  padding: 6px 14px;
   font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
   background: var(--vscode-button-background);
   color: var(--vscode-button-foreground);
+  transition: background-color 0.1s ease, transform 0.05s ease;
 }
 button.act:hover { background: var(--vscode-button-hoverBackground); }
+button.act:active { transform: translateY(1px); }
+button.act:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
 button.act.sec {
   background: var(--vscode-button-secondaryBackground);
   color: var(--vscode-button-secondaryForeground);
+  border: 1px solid var(--vscode-button-border, var(--vscode-panel-border));
 }
+button.act.sec:hover { background: var(--vscode-button-secondaryHoverBackground, var(--vscode-list-hoverBackground)); }
 button.act.danger {
   background: transparent;
   color: var(--vscode-editorError-foreground, #f14c4c);
   border: 1px solid var(--vscode-editorError-foreground, #f14c4c);
 }
+button.act.danger:hover { background: color-mix(in srgb, var(--vscode-editorError-foreground, #f14c4c) 12%, transparent); }
 
 /* ── Busy / log / alerts ── */
 .busy { display: flex; align-items: center; gap: 8px; }
@@ -191,4 +209,17 @@ button.act.danger {
 .empty .dbg-mark .play {
   color: #2ecc71;
   text-shadow: 0 0 8px rgba(46, 204, 113, 0.35);
+}
+.empty .btns.empty-actions {
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  max-width: 220px;
+  margin: 16px auto 0;
+  gap: 8px;
+}
+.empty .btns.empty-actions button.act {
+  width: 100%;
+  padding: 8px 14px;
+  font-size: 12.5px;
 }
