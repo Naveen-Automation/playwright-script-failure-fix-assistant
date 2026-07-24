@@ -43,6 +43,8 @@ export class DebuggerViewProvider implements vscode.WebviewViewProvider {
   private setupNote: string | null = null;
   /** Proposed file contents awaiting user approval: abs path -> new content. */
   private pendingPatch = new Map<string, string>();
+  /** mtime of the report last surfaced via a notification — avoids re-notifying for the same run. */
+  private lastNotifiedReportMTimeMs: number | null = null;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -117,11 +119,26 @@ export class DebuggerViewProvider implements vscode.WebviewViewProvider {
     );
     this.postState();
 
-    if (notify && fresh.length > 0) {
-      const first = this.book.get(fresh[0])!;
-      const extra = fresh.length > 1 ? ` (+${fresh.length - 1} more)` : '';
+    // Notify once per distinct test run (by report mtime), not just once per
+    // session — otherwise re-running the same failing test after the first
+    // notification never pops a second one.
+    const isNewRun = result.reportMTimeMs !== undefined && result.reportMTimeMs !== this.lastNotifiedReportMTimeMs;
+    if (notify && result.failures.length > 0 && (isNewRun || result.reportMTimeMs === undefined)) {
+      if (result.reportMTimeMs !== undefined) this.lastNotifiedReportMTimeMs = result.reportMTimeMs;
+      const targetId = fresh[0] ?? result.failures[0].id;
+      const first = this.book.get(targetId)!;
+      // Name every failure up to a small cap, one per line — a vague
+      // "(+1 more)" suffix read like a mystery test when there were only two.
+      const MAX_NAMED = 5;
+      const named = result.failures.slice(0, MAX_NAMED);
+      const remaining = result.failures.length - named.length;
+      const message = result.failures.length === 1
+        ? `❌ Test failed: "${first.failure.title}"`
+        : `❌ ${result.failures.length} tests failed:\n` +
+          named.map((f, i) => `${i + 1}. ${f.title}`).join('\n') +
+          (remaining > 0 ? `\n…and ${remaining} more` : '');
       vscode.window
-        .showWarningMessage(`Test failed: "${first.failure.title}"${extra}`, 'Diagnose with AI Test Debugger')
+        .showErrorMessage(message, 'Analyse Failures')
         .then(choice => {
           if (choice) {
             this.book.setActive(first.failure.id);
