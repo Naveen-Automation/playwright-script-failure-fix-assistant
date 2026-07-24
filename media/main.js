@@ -66,9 +66,9 @@
         ),
         h('div', { text: 'No failed test on the table.' }),
         h('div', { class: 'muted', text: 'Run your Playwright tests; failures show up here.' }),
-        h('div', { class: 'btns', style: 'justify-content:center;margin-top:10px' },
-          btn('Rescan results', () => send({ cmd: 'rescan' }), 'sec'),
-          btn('Check setup', () => send({ cmd: 'checkSetup' }), 'sec'))
+        h('div', { class: 'btns empty-actions' },
+          btn('🔄 Rescan Results', () => send({ cmd: 'rescan' })),
+          btn('🛠️ Check Setup', () => send({ cmd: 'checkSetup' }), 'sec'))
       ));
       return;
     }
@@ -110,18 +110,20 @@
     return bar;
   }
 
+  const kv = (label, valueNode) => h('div', { class: 'kv' }, h('span', { class: 'kv-label', text: label }), valueNode);
+
   // ── Stage 1 ──
   function renderDiagnose(c) {
     const f = c.failure;
     app.appendChild(h('div', { class: 'card' },
-      h('h3', { text: 'Failed test' }),
-      h('div', { style: 'font-weight:600', text: f.title }),
-      h('span', {
+      h('h3', { text: '🎭 Failed test' }),
+      kv('Script Name', h('div', { style: 'font-weight:600', text: f.title })),
+      kv('Error Location', h('span', {
         class: 'filelink',
         text: f.fileRelative + ':' + f.line,
         onclick: () => send({ cmd: 'openFile', file: f.file, line: f.line })
-      }),
-      h('div', { class: 'mono', text: firstLines(f.errorMessage, 5) })
+      })),
+      kv('Terminal Log', h('div', { class: 'mono', text: firstLines(f.errorMessage, 5) }))
     ));
 
     const d = c.diagnosis;
