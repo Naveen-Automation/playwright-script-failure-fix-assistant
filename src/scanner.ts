@@ -17,6 +17,8 @@ export interface ScanResult {
   reportPath: string | null;
   failures: Failure[];
   problem?: string;
+  /** mtime of the report file, if available — identifies a distinct test run. */
+  reportMTimeMs?: number;
 }
 
 export function scanWorkspace(root: string): ScanResult {
@@ -30,9 +32,15 @@ export function scanWorkspace(root: string): ScanResult {
         `reporter: [['list'], ['json', { outputFile: 'test-results/results.json' }]] — then run your tests.`
     };
   }
+  let reportMTimeMs: number | undefined;
+  try {
+    reportMTimeMs = fs.statSync(reportPath).mtimeMs;
+  } catch {
+    // best-effort — falls back to no dedupe signature
+  }
   try {
     const data = JSON.parse(realFs.readText(reportPath));
-    return { reportPath, failures: readFailures(data, realFs) };
+    return { reportPath, failures: readFailures(data, realFs), reportMTimeMs };
   } catch (err) {
     return {
       reportPath,
